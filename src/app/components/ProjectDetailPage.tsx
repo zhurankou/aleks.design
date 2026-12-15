@@ -1,4 +1,3 @@
-import { useNavigate, useParams } from "react-router";
 import { motion } from "motion/react";
 import Project31 from "../../imports/Project31";
 import svgPathsHome from "../../imports/svg-m8dddxl8st";
@@ -6,8 +5,6 @@ import svgPathsHomeFilled from "../../imports/svg-8etomq1n50";
 import { useState } from "react";
 
 export function ProjectDetailPage() {
-  const navigate = useNavigate();
-  const { projectId } = useParams();
   const [hoveredHomeIcon, setHoveredHomeIcon] = useState(false);
 
   const handleBackHome = () => {

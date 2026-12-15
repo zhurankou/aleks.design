@@ -452,7 +452,7 @@ export function PrivatHomeView({ active = true, circleRef: externalCircleRef, on
       />
 
       {/* Hand cursor — starts above the 'Instant 1:1' line, slides to copy icon, then clicks */}
-      <style>{`@keyframes p-cursor-click { 0% { transform: scale(1); } 45% { transform: scale(0.92); } 65% { transform: scale(0.92); } 100% { transform: scale(1); } } @keyframes p-check-draw { to { stroke-dashoffset: 0; } } @keyframes p-btn-press { 0% { transform: scale(1); background-color: rgba(255,255,255,0.82); } 45% { transform: scale(0.97); background-color: rgba(230,230,230,0.82); } 65% { transform: scale(0.97); background-color: rgba(230,230,230,0.82); } 100% { transform: scale(1); background-color: rgba(255,255,255,0.82); } }`}</style>
+      <style>{`@keyframes p-check-draw { to { stroke-dashoffset: 0; } } @keyframes p-btn-press { 0% { transform: scale(1); background-color: rgba(255,255,255,0.82); } 45% { transform: scale(0.97); background-color: rgba(230,230,230,0.82); } 65% { transform: scale(0.97); background-color: rgba(230,230,230,0.82); } 100% { transform: scale(1); background-color: rgba(255,255,255,0.82); } }`}</style>
     </div>
   );
 }

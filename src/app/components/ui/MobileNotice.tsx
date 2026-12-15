@@ -1,5 +1,3 @@
-import * as React from "react";
-
 // "Best viewed on a larger screen" notice for the mobile breakpoint (<768px).
 // Only used by pages without a dedicated mobile layout (currently /slides).
 export function MobileNotice() {

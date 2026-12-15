@@ -262,8 +262,6 @@ export function HomePage({ onAboutMeClick }: HomePageProps) {
 
   // Story input state
   const [storyInput, setStoryInput] = useState('');
-  const [storyTyping, setStoryTyping] = useState(false);
-  const storyTypingTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const storyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const storyScrollRef = useRef<HTMLDivElement>(null);
   const storyFocused = useRef(false);
@@ -273,9 +271,6 @@ export function HomePage({ onAboutMeClick }: HomePageProps) {
     target.style.height = 'auto';
     target.style.height = target.scrollHeight + 'px';
     setStoryInput(target.value);
-    setStoryTyping(true);
-    if (storyTypingTimeout.current) clearTimeout(storyTypingTimeout.current);
-    storyTypingTimeout.current = setTimeout(() => setStoryTyping(false), 500);
   };
 
   const handleSayHiClick = () => {

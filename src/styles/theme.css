@@ -224,20 +224,6 @@
     100% { transform: rotate(0deg) scale(1); }
   }
   
-  @keyframes floatUp {
-    0% {
-      transform: translateY(0) scale(1);
-      opacity: 1;
-    }
-    50% {
-      opacity: 1;
-    }
-    100% {
-      transform: translateY(-100vh) scale(1.5);
-      opacity: 0;
-    }
-  }
-  
   @keyframes dotPulse {
     0%, 100% { background-color: #07AB57; }
     50% { background-color: var(--dot-pulse-off); }
@@ -262,32 +248,6 @@
     100% {
       transform: translateY(-80vh) translateX(var(--drift, 0px)) scale(0.6);
       opacity: 0;
-    }
-  }
-
-  @keyframes textPulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-  }
-
-  @keyframes colorRotate {
-    0% {
-      background-color: #ff6613;
-    }
-    20% {
-      background-color: #4b49ff;
-    }
-    40% {
-      background-color: #07ab57;
-    }
-    60% {
-      background-color: #9149ff;
-    }
-    80% {
-      background-color: #ff00ec;
-    }
-    100% {
-      background-color: #ff6613;
     }
   }
 }

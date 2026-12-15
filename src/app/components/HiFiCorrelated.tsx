@@ -55,7 +55,6 @@ function CompactFooter() {
 // at each one, then scrolls back to the top. State machine plus CSS
 // transitions on `top` (cursor) and `transform: translateY` (dashboard).
 
-const CYCLE_S = 14;
 // One-shot fade-in — plays exactly ONCE per reveal (the wrapper is keyed by
 // revealCount so the element remounts on each IO entry and the animation
 // restarts from frame 0). animation-fill-mode "forwards" locks the end

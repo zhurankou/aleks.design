@@ -1,6 +1,5 @@
-import { useState, useEffect, useRef, memo } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
-import imgProfile from "figma:asset/f700c10be8e928d2c825e536435c89724d9f3fa1.png";
 import { AssemblyDemo, IPhoneBody } from './assembly/AssemblyDemo';
 import { ChalkCanvas } from './assembly/ChalkCanvas';
 import { BaseMatchCanvas } from './BaseMatchCanvas';
@@ -15,13 +14,6 @@ import { mobileCss } from './ui/mobile-css';
 import { WaveLabel } from './ui/WaveLabel';
 import { SKY_TEXT, WeatherBackground, WeatherCorners, useVisitorPlace, useWeather } from './HomeWeather';
 
-// Module-load timestamp — used as the swing's reference t=0. SVG3D's internal
-// elapsed clock starts when each canvas first renders (close to module load),
-// so this approximates the swing's actual phase well enough to align direction.
-const APP_START_TIME = performance.now();
-const SWING_SPEED = 0.75;     // must match the animateSpeed prop on SVG3D
-const SWING_OMEGA = 1.5;      // matches the constant inside 3dsvg's swing formula
-
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
 }
@@ -30,13 +22,6 @@ function lerpColor(hex1: string, hex2: string, t: number) {
   const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
   const [r, g, b] = [0, 1, 2].map(i => Math.round(lerp(p(hex1, i), p(hex2, i), t)));
   return `rgb(${r},${g},${b})`;
-}
-
-// Hex-format lerp — needed for paletteFromColor (darkenHex expects #rrggbb).
-function lerpHex(hex1: string, hex2: string, t: number) {
-  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
-  const ch = (i: number) => Math.round(lerp(p(hex1, i), p(hex2, i), t)).toString(16).padStart(2, '0');
-  return `#${ch(0)}${ch(1)}${ch(2)}`;
 }
 
 // HSL → hex (h in degrees, s/l in 0–1) — synthesises the base view's rainbow hue drift.
@@ -67,10 +52,6 @@ const homeLoadAnim = `
     from { opacity: 0; transform: scale(0.9); }
     to   { opacity: 1; transform: scale(1); }
   }
-  @keyframes panel-load {
-    from { opacity: 0; transform: translateY(-50%) scale(0.9); }
-    to   { opacity: 1; transform: translateY(-50%) scale(1); }
-  }
   @keyframes cursor-blink {
     0%, 100% { opacity: 1; }
     50%       { opacity: 0; }
@@ -97,14 +78,6 @@ const NAME = 'Aleks Zhurankou';
 const AVATAR_VIDEO = '/avatar2.mp4';
 const PAUSE_MS = 1000; // beat held after each full type / delete pass
 
-// Background typography layer on home — words ticker upward. Sourced from
-// Figma node 15606:828; font is Stack Sans Notch Bold, transparent fill +
-// thin stroke.
-const BG_WORDS = ['THINK', 'DISCOVER', 'DEFINE', 'SKETCH', 'SIMPLIFY', 'DESIGN', 'ITERATE', 'POLISH', 'BUILD', 'LAUNCH', 'TEST', 'ITERATE', 'ITERATE', 'ITERATE', 'GOSLEEP', 'GETUP'];
-const BG_GAP = 16; // px gap between words
-const BG_PAD = 8; // px top + bottom inset so words don't touch viewport edges
-const BG_CYCLE_MS = 2500; // one cycle = slide + hold
-const BG_TILT = 20; // deg — V-shape: top slot at -BG_TILT°, bottom slot at +BG_TILT°
 const TEXT_SPAN_MS = 900;   // the name types in over this window, then holds
 const DELETE_SPAN_MS = 675; // ~45ms/char — distinct backspace steps, still faster than typing
 
@@ -219,149 +192,6 @@ export function paletteFromColor(color: string): BasePalette {
 const RAINBOW_CYCLE_MS = 4000; // one full 360° rotation
 const RAINBOW_SAT = 1;         // full saturation → no pale/pastel wash
 const RAINBOW_LIGHT = 0.5;     // max-chroma lightness
-
-// Render BG_WORDS twice so a single long CSS animation can loop seamlessly:
-// at 100% the stack is shifted by exactly N×(slot+gap), and the second copy
-// occupies the same slots that the first copy did at 0%. No React state
-// updates during the animation, which avoids the per-iteration jerk.
-const BG_KEYFRAME = (() => {
-  const N = BG_WORDS.length;
-  const slide = 0.4; // fraction of each segment spent sliding; rest is hold
-  let css = '@keyframes home-bg-slide {\n';
-  for (let i = 0; i <= N; i++) {
-    const start = (i / N) * 100;
-    css += `  ${start.toFixed(4)}% { transform: translateY(calc(-${i} * (var(--slot) + var(--gap)))); animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }\n`;
-    if (i < N) {
-      const slideEnd = ((i + slide) / N) * 100;
-      css += `  ${slideEnd.toFixed(4)}% { transform: translateY(calc(-${i + 1} * (var(--slot) + var(--gap)))); animation-timing-function: steps(1, end); }\n`;
-    }
-  }
-  css += '}';
-  return css;
-})();
-
-function HomeBgWords({ active, progress }: { active: boolean; progress: number }) {
-  const items = [...BG_WORDS, ...BG_WORDS];
-  const totalMs = BG_WORDS.length * BG_CYCLE_MS;
-
-  // Two independent clipped tickers — one per slot. The slot wrapper carries the
-  // tilt; the inner stack slides up vertically through the words. Because the
-  // rotation lives on the wrapper (not the word), the word never rotates while
-  // sliding — it just enters at the slot's bottom edge, holds at centre, exits
-  // at the top edge, all at the slot's constant angle.
-  const slotStack = (offsetCycles: number, gradient: 'down' | 'up' | false = false) => (
-    <div
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: BG_GAP,
-        animation: `home-bg-slide ${totalMs}ms linear infinite`,
-        animationDelay: `${-offsetCycles * BG_CYCLE_MS}ms`,
-        animationPlayState: active ? 'running' : 'paused',
-        willChange: 'transform',
-      }}
-    >
-      {items.map((w, i) => {
-        const src = `/words/${w.toLowerCase()}.svg`;
-        return (
-          <div
-            key={i}
-            style={{
-              height: 'var(--slot)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {gradient ? (
-              // Hidden img preserves the SVG's natural aspect ratio as the
-              // bounding box; the masked div fills that box with a vertical
-              // black→light-grey→black gradient confined to the glyph shape.
-              <div style={{ position: 'relative', height: '100%' }}>
-                <img src={src} alt="" aria-hidden style={{ height: '100%', width: 'auto', display: 'block', visibility: 'hidden' }} />
-                <div style={{
-                  position: 'absolute',
-                  inset: 0,
-                  // Screen-anchored radial: solid black, shared across every word
-                  // via background-attachment: fixed (so it reads as one
-                  // whole-screen gradient rather than a per-word one).
-                  background: 'radial-gradient(circle at center, #000 0%, #000 100%)',
-                  backgroundAttachment: 'fixed',
-                  backgroundSize: '150vw 150vh',
-                  backgroundPosition: 'center',
-                  WebkitMaskImage: `url(${src})`,
-                  maskImage: `url(${src})`,
-                  WebkitMaskSize: 'contain',
-                  maskSize: 'contain',
-                  WebkitMaskRepeat: 'no-repeat',
-                  maskRepeat: 'no-repeat',
-                  WebkitMaskPosition: 'center',
-                  maskPosition: 'center',
-                }} />
-              </div>
-            ) : (
-              <img src={src} alt="" aria-hidden style={{ height: '100%', width: 'auto', display: 'block' }} />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-
-  // Scroll-exit: top slot slides up off-screen, bottom slides down. Translate
-  // applied after the rotateX so the tilt is preserved as the slot ejects.
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        top: BG_PAD,
-        bottom: BG_PAD,
-        left: 0,
-        right: 0,
-        pointerEvents: 'none',
-        perspective: '1200px',
-        ['--slot' as never]: `calc((100vh - ${2 * BG_PAD + 1 * BG_GAP}px) / 2)`,
-        ['--gap' as never]: `${BG_GAP}px`,
-      }}
-    >
-      <style>{BG_KEYFRAME}</style>
-      {/* Top slot — top edge tipped toward viewer */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 'var(--slot)',
-          overflow: 'hidden',
-          transform: `translateY(${-progress * 100}vh) rotateX(-${BG_TILT}deg)`,
-          willChange: 'transform',
-        }}
-      >
-        {slotStack(0, 'down')}
-      </div>
-      {/* Bottom slot — bottom edge tipped toward viewer (V bent inwards) */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          left: 0,
-          right: 0,
-          height: 'var(--slot)',
-          overflow: 'hidden',
-          transform: `translateY(${progress * 100}vh) rotateX(${BG_TILT}deg)`,
-          willChange: 'transform',
-        }}
-      >
-        {slotStack(1, 'up')}
-      </div>
-    </div>
-  );
-}
 
 // Seamless looping video. The native `loop` attribute hard-cuts from the last
 // frame to the first, which reads as a jump. This stacks two copies of the clip
@@ -661,89 +491,10 @@ export const FRAME_H = 792;
 export const FRAME_W = 360;
 const PEEK = 40;
 const LIGHT_BLUE = '#BAE6FD'; // stage 2 frame fill + stroke
-// Line drawn across the middle of the OlySense square (792×792 viewBox; y=0
-// top). The width is divided into eighths; each interior division point bends up
-// or down by a fixed offset so the line reads as a steady up/down trajectory.
-// Endpoints stay on the centre line (the last dips below it). Straight segments.
-const CHART_DIVISIONS = 8; // 8 segments → 7 interior up/down bends
-const CHART_MID = FRAME_H / 2 - 34; // centre line, lifted up so it clears the endo2 clip + day labels
-const CHART_END_DROP = 180; // the trajectory finishes this far below the centre line
-// Fixed offsets (px from the centre line) for the 7 interior bend points; negative = up.
-// Second half (THU→SUN) sits ~40px lower than the first, so the curve steps down.
-const CHART_BENDS = [-42, 10, 10, 48, 20, 126, 120];
-const CHART_POINTS: [number, number][] = Array.from({ length: CHART_DIVISIONS + 1 }, (_, i) => {
-  const x = (i / CHART_DIVISIONS) * FRAME_H;
-  let y = CHART_MID; // start anchored on the centre line
-  if (i === CHART_DIVISIONS) y = CHART_MID + CHART_END_DROP; // end dips below centre
-  else if (i !== 0) y = CHART_MID + CHART_BENDS[i - 1]; // fixed interior bends
-  return [x, y];
-});
-// Catmull-Rom spline → cubic beziers: the line flows smoothly through every
-// point so the bends read as rounded curves. CHART_SMOOTH sets the handle length
-// (1/6 ≈ 0.167 is the standard value; higher = rounder).
-const CHART_SMOOTH = 0.2;
-const CHART_PATH = (() => {
-  const p = CHART_POINTS;
-  let d = `M ${p[0][0]} ${p[0][1]}`;
-  for (let i = 0; i < p.length - 1; i++) {
-    const p0 = p[i - 1] ?? p[i];
-    const p1 = p[i];
-    const p2 = p[i + 1];
-    const p3 = p[i + 2] ?? p[i + 1];
-    const c1x = p1[0] + (p2[0] - p0[0]) * CHART_SMOOTH;
-    const c1y = p1[1] + (p2[1] - p0[1]) * CHART_SMOOTH;
-    const c2x = p2[0] - (p3[0] - p1[0]) * CHART_SMOOTH;
-    const c2y = p2[1] - (p3[1] - p1[1]) * CHART_SMOOTH;
-    d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2[0]} ${p2[1]}`;
-  }
-  return d;
-})();
 // Screen-x offset (from viewport centre) of the base title + description. Sits
 // 16px outside the 640×640 icon grid: half the grid width (320) + 16 = 336.
 const BASE_LABEL_OFFSET = 640 / 2 + 16;
 
-// Olysense fill: a soft, slowly drifting gradient — white base with a light-blue
-// and a very-light-reddish radial blob, each easing around on its own slow loop.
-const olyGlowAnim = `
-  @keyframes oly-glow-a { 0%,100%{transform:translate(0,0)} 50%{transform:translate(16%,13%)} }
-  @keyframes oly-glow-b { 0%,100%{transform:translate(0,0)} 50%{transform:translate(-14%,11%)} }
-  @keyframes oly-glow-c { 0%,100%{transform:translate(0,0)} 50%{transform:translate(12%,-15%)} }
-  @keyframes oly-col-a {
-    0%,100% { background: radial-gradient(circle at 30% 28%, rgba(150,190,240,0.85) 0%, rgba(150,190,240,0.35) 38%, rgba(150,190,240,0) 70%); }
-    30%     { background: radial-gradient(circle at 30% 28%, rgba(165,185,236,0.85) 0%, rgba(165,185,236,0.35) 38%, rgba(165,185,236,0) 70%); }
-    65%     { background: radial-gradient(circle at 30% 28%, rgba(140,195,245,0.85) 0%, rgba(140,195,245,0.35) 38%, rgba(140,195,245,0) 70%); }
-  }
-  @keyframes oly-col-b {
-    0%,100% { background: radial-gradient(circle at 72% 34%, rgba(245,180,170,0.82) 0%, rgba(245,180,170,0.32) 40%, rgba(245,180,170,0) 72%); }
-    38%     { background: radial-gradient(circle at 72% 34%, rgba(240,175,195,0.82) 0%, rgba(240,175,195,0.32) 40%, rgba(240,175,195,0) 72%); }
-    70%     { background: radial-gradient(circle at 72% 34%, rgba(250,190,170,0.82) 0%, rgba(250,190,170,0.32) 40%, rgba(250,190,170,0) 72%); }
-  }
-  @keyframes oly-col-c {
-    0%,100% { background: radial-gradient(circle at 50% 84%, rgba(195,170,235,0.85) 0%, rgba(195,170,235,0.35) 38%, rgba(195,170,235,0) 70%); }
-    33%     { background: radial-gradient(circle at 50% 84%, rgba(210,175,228,0.85) 0%, rgba(210,175,228,0.35) 38%, rgba(210,175,228,0) 70%); }
-    68%     { background: radial-gradient(circle at 50% 84%, rgba(180,175,240,0.85) 0%, rgba(180,175,240,0.35) 38%, rgba(180,175,240,0) 70%); }
-  }
-`;
-
-// Base fill: lighter dots drift across the #262626 grid in soft waves. Each masked layer
-// animates its mask-position on its own slow, non-harmonic loop so the waves never sync up.
-export const baseDotsAnim = `
-  @keyframes base-dots-a {
-    0%,100% { -webkit-mask-position: 6% 16%; mask-position: 6% 16%; }
-    50%     { -webkit-mask-position: 92% 78%; mask-position: 92% 78%; }
-  }
-  @keyframes base-dots-b {
-    0%,100% { -webkit-mask-position: 90% 12%; mask-position: 90% 12%; }
-    50%     { -webkit-mask-position: 18% 88%; mask-position: 18% 88%; }
-  }
-  @keyframes base-dots-c {
-    0%,100% { -webkit-mask-position: 42% 94%; mask-position: 42% 94%; }
-    50%     { -webkit-mask-position: 68% 8%; mask-position: 68% 8%; }
-  }
-`;
-
-// "+$5" floats up the base rectangle on each match: fades in near the bottom,
-// holds, then fades out at the top.
 // "About" badge entrance — avatar, name, email and year cascade up as the badge
 // mounts on entering stage 4. The avatar keeps its translateX(-50%) centring.
 const badgeInAnim = `
@@ -768,17 +519,6 @@ export const olyBgAnim = `
     50%      { transform: translate(-12%, -10%) scale(1); }
   }
 `;
-
-const SquareGlow = memo(function SquareGlow() {
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: '#FFFFFF', overflow: 'hidden' }}>
-      <style>{olyGlowAnim}</style>
-      <div style={{ position: 'absolute', inset: '-30%', background: 'radial-gradient(circle at 30% 28%, rgba(150,190,240,0.85) 0%, rgba(150,190,240,0.35) 38%, rgba(150,190,240,0) 70%)', animation: 'oly-glow-a 7s ease-in-out infinite, oly-col-a 9s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', inset: '-30%', background: 'radial-gradient(circle at 72% 34%, rgba(245,180,170,0.82) 0%, rgba(245,180,170,0.32) 40%, rgba(245,180,170,0) 72%)', animation: 'oly-glow-b 9s ease-in-out infinite, oly-col-b 6s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', inset: '-30%', background: 'radial-gradient(circle at 50% 84%, rgba(195,170,235,0.85) 0%, rgba(195,170,235,0.35) 38%, rgba(195,170,235,0) 70%)', animation: 'oly-glow-c 8s ease-in-out infinite, oly-col-c 11s ease-in-out infinite' }} />
-    </div>
-  );
-});
 
 export function NewPage() {
   // Phone detection is by SHORT side, not width, so it survives rotation (a
@@ -1021,8 +761,6 @@ function NewPageDesktop() {
     ? lerpColor('#000000', LIGHT_BLUE, pFrameMorph)
     : '#000000';
   const contentOpacity = 1 - pStage1;
-  // OlySense label appears once the square is essentially formed.
-  const olySenseVisible = pFrameMorph >= 0.9;
   const frameContentOpacity = 1 - pContentFade;
   const pwaActive = pStage1 >= 0.95 && pStage2 < 0.05;
   // Home is "active" only at the top snap point — gates the avatar video loop.
@@ -1082,10 +820,6 @@ function NewPageDesktop() {
               <ChalkCanvas active={pwaActive} />
             </div>
           )}
-          {/* Background typography layer — outlined ticker. On scroll-away,
-              top words slide up, bottom slide down, middle fades.
-              Hidden for now. */}
-          {false && pStage1 < 1 && <HomeBgWords active={homeActive} progress={pStage1} />}
           {/* Live weather backdrop for home — the visitor's location. */}
           {contentOpacity > 0.01 && (
             <div style={{ position: 'absolute', inset: 0, opacity: contentOpacity, pointerEvents: 'none' }}>

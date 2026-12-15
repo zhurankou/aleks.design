@@ -16,9 +16,7 @@
 // Colours mirror the dashboard's `chart/dataset-01/02` tokens.
 
 const FONT = "'Noto Sans', sans-serif";
-const NUM_FONT = "'Segoe UI', system-ui, sans-serif";
 const BASE_TEXT = '#0f1113';
-const SOFT = '#393f4c';
 const SOFTER = '#546274';
 const HEADER_BG = '#ebedf1';
 const DIVIDER = '#ebedf1';

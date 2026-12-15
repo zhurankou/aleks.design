@@ -274,12 +274,6 @@ export function BaseMatchCanvas({ pool, color, colors, playing, matching = true,
     const burstCells = (cells: number[]) => setBursts((b) => { const c = b.slice(); cells.forEach((i) => (c[i]++)); return c; });
     const setCells = (cells: number[], vals: number[]) => setBoard((bd) => { const nb = bd.slice(); cells.forEach((i, k) => (nb[i] = vals[k])); return nb; });
     const setBumpedCells = (cells: number[], on: boolean) => setBumped((b) => { const c = b.slice(); cells.forEach((i) => (c[i] = on)); return c; });
-    const freeIcons = (excludeCells: number[]) => {
-      const used = new Set(boardRef.current.filter((_, i) => !excludeCells.includes(i)));
-      const out: number[] = [];
-      for (let i = 0; i < pool.length; i++) if (!used.has(i)) out.push(i);
-      return out;
-    };
 
     const celebrate = (line: number[], done: () => void) => {
       setBumpedCells(line, true);
