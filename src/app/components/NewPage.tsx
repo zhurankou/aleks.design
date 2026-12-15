@@ -13,6 +13,7 @@ import { FitWidth } from './ui/FitWidth';
 import { useInView } from './ui/use-in-view';
 import { mobileCss } from './ui/mobile-css';
 import { WaveLabel } from './ui/WaveLabel';
+import { SKY_TEXT, WeatherBackground, WeatherCorners, useVisitorPlace, useWeather } from './HomeWeather';
 
 // Module-load timestamp — used as the swing's reference t=0. SVG3D's internal
 // elapsed clock starts when each canvas first renders (close to module load),
@@ -473,7 +474,8 @@ export function EndoLoopVideo({ src, fadeSeconds = 0.7, holdSeconds = 2.8, start
 // compact — mobile hero: fluid type at readable sizes instead of a scaled-down
 // copy of the desktop hero. The typing machinery is unaffected (the per-character
 // reveal uses width fractions, so it is font-size-independent).
-export function HomeContent({ active, compact = false }: { active: boolean; compact?: boolean }) {
+export function HomeContent({ active, compact = false, dark = false }: { active: boolean; compact?: boolean; dark?: boolean }) {
+  const textColor = dark ? SKY_TEXT : '#000000';
   // Runs ONCE per home visit: pausedFull -> deleting (avatar2 plays once) -> pausedEmpty ->
   // typing -> pausedFull, then stops (stays on the name; no looping).
   // reveal 0 = name hidden, 1 = name fully shown. Drives a sub-pixel clip wipe.
@@ -628,7 +630,7 @@ export function HomeContent({ active, compact = false }: { active: boolean; comp
           }}
         />
       </div>
-      <p style={{ fontFamily: "'Stack Sans Notch', sans-serif", fontSize: compact ? 'clamp(34px, 11.3vw, 44px)' : 72, fontWeight: 400, lineHeight: 'normal', letterSpacing: compact ? '-1.2px' : '-1.92px', color: '#000000', textAlign: 'left', whiteSpace: 'nowrap', margin: 0, position: 'relative', display: 'inline-block' }}>
+      <p style={{ fontFamily: "'Stack Sans Notch', sans-serif", fontSize: compact ? 'clamp(34px, 11.3vw, 44px)' : 72, fontWeight: 400, lineHeight: 'normal', letterSpacing: compact ? '-1.2px' : '-1.92px', color: textColor, transition: 'color 0.8s ease', textAlign: 'left', whiteSpace: 'nowrap', margin: 0, position: 'relative', display: 'inline-block' }}>
         {/* Hidden copy reserves the full name's width; the visible copy is
             revealed left→right with a sub-pixel clip so letters wipe in
             smoothly instead of popping one character at a time. */}
@@ -644,11 +646,11 @@ export function HomeContent({ active, compact = false }: { active: boolean; comp
           display: 'inline-block',
           width: 3,
           height: '0.72em',
-          backgroundColor: '#000000',
+          backgroundColor: textColor,
           animation: (phase === 'typing' || phase === 'deleting') ? 'none' : 'cursor-blink 0.75s ease-in-out infinite',
         }} />
       </p>
-      <p style={{ fontFamily: "'Manrope', sans-serif", fontSize: compact ? 17 : 20, fontWeight: 500, lineHeight: compact ? '28px' : '34px', color: '#000000', textAlign: 'center', width: compact ? '100%' : 440, margin: 0 }}>
+      <p style={{ fontFamily: "'Manrope', sans-serif", fontSize: compact ? 17 : 20, fontWeight: 500, lineHeight: compact ? '28px' : '34px', color: textColor, transition: 'color 0.8s ease', textAlign: 'center', width: compact ? '100%' : 440, margin: 0 }}>
         I'm a product designer based in Seattle, WA, but living in code. I care deeply about craft, the details, and products with taste.
       </p>
     </div>
@@ -808,6 +810,13 @@ function NewPageDesktop() {
   // displayedColor rotates continuously through the rainbow (see RAINBOW_* + the drift effect).
   const [displayedColor, setDisplayedColor] = useState(() => hslToHex(0, RAINBOW_SAT, RAINBOW_LIGHT));
   const [baseShuffle, setBaseShuffle] = useState(0); // bumped each time the base view scrolls in → reshuffles the icon set
+  // Home weather: the visitor's location (IP lookup).
+  const visitorPlace = useVisitorPlace();
+  const visitorWeather = useWeather(visitorPlace);
+  // Over the live sky the white halo is hidden.
+  const homeDark = !!visitorWeather;
+  // Light text only over the night sky; dark text by day.
+  const homeLightText = !!visitorWeather && !visitorWeather.isDay;
 
   useEffect(() => {
     const onResize = () => { setVh(window.innerHeight); setVw(window.innerWidth); };
@@ -1077,9 +1086,16 @@ function NewPageDesktop() {
               top words slide up, bottom slide down, middle fades.
               Hidden for now. */}
           {false && pStage1 < 1 && <HomeBgWords active={homeActive} progress={pStage1} />}
+          {/* Live weather backdrop for home — the visitor's location. */}
+          {contentOpacity > 0.01 && (
+            <div style={{ position: 'absolute', inset: 0, opacity: contentOpacity, pointerEvents: 'none' }}>
+              <WeatherBackground place={visitorPlace} weather={visitorWeather} />
+            </div>
+          )}
           {/* White radial-fade halo behind avatar/name/intro to lift them off the ticker.
-              Fades 2× faster than the content so the ticker is revealed sooner during scroll. */}
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: Math.max(0, 1 - pStage1 * 2), pointerEvents: 'none' }}>
+              Fades 2× faster than the content so the ticker is revealed sooner during scroll.
+              Hidden while the live weather sky is shown. */}
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: homeDark ? 0 : Math.max(0, 1 - pStage1 * 2), transition: 'opacity 0.8s ease', pointerEvents: 'none' }}>
             <div style={{
               width: 880,
               height: 880,
@@ -1089,8 +1105,14 @@ function NewPageDesktop() {
           </div>
           {/* Home content */}
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: contentOpacity, pointerEvents: contentOpacity < 0.01 ? 'none' : 'auto' }}>
-            <HomeContent active={homeActive} />
+            <HomeContent active={homeActive} dark={homeLightText} />
           </div>
+          {/* Weather corners: visitor's location (top-left), time + temperature (top-right). */}
+          {visitorPlace && (
+            <div style={{ position: 'absolute', top: 32, left: 40, right: 40, opacity: contentOpacity, pointerEvents: 'none' }}>
+              <WeatherCorners place={visitorPlace} weather={visitorWeather} dark={homeLightText} />
+            </div>
+          )}
           {/* Selected work label */}
           <div style={{ position: 'absolute', bottom: PEEK + 28, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: contentOpacity, pointerEvents: 'none' }}>
             {/* Tag: 18px. Sits outside the scale(1.15) frame, so source size == final size.
