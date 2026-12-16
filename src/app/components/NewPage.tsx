@@ -12,7 +12,7 @@ import { FitWidth } from './ui/FitWidth';
 import { useInView } from './ui/use-in-view';
 import { mobileCss } from './ui/mobile-css';
 import { WaveLabel } from './ui/WaveLabel';
-import { SKY_TEXT, WeatherBackground, WeatherCorners, useVisitorPlace, useWeather } from './HomeWeather';
+import { SKY_TEXT, WeatherBackground, WeatherCorners, fallbackSky, useVisitorPlace, useWeather } from './HomeWeather';
 
 function lerp(a: number, b: number, t: number) {
   return a + (b - a) * t;
@@ -553,10 +553,14 @@ function NewPageDesktop() {
   // Home weather: the visitor's location (IP lookup).
   const visitorPlace = useVisitorPlace();
   const visitorWeather = useWeather(visitorPlace);
+  // Until live weather arrives, the sky shows the last one seen (or a clear sky) instead of white.
+  const [fallback] = useState(fallbackSky);
+  const skyPlace = visitorPlace ?? fallback.place;
+  const skyWeather = visitorWeather ?? fallback.weather;
   // Over the live sky the white halo is hidden.
-  const homeDark = !!visitorWeather;
+  const homeDark = !!skyWeather;
   // Light text only over the night sky; dark text by day.
-  const homeLightText = !!visitorWeather && !visitorWeather.isDay;
+  const homeLightText = !skyWeather.isDay;
 
   useEffect(() => {
     const onResize = () => { setVh(window.innerHeight); setVw(window.innerWidth); };
@@ -823,7 +827,7 @@ function NewPageDesktop() {
           {/* Live weather backdrop for home — the visitor's location. */}
           {contentOpacity > 0.01 && (
             <div style={{ position: 'absolute', inset: 0, opacity: contentOpacity, pointerEvents: 'none' }}>
-              <WeatherBackground place={visitorPlace} weather={visitorWeather} />
+              <WeatherBackground place={skyPlace} weather={skyWeather} />
             </div>
           )}
           {/* White radial-fade halo behind avatar/name/intro to lift them off the ticker.

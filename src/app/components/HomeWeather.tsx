@@ -24,6 +24,22 @@ export const SKY_TEXT = '#DCDDD9';
 
 const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 
+// Last sky seen, so the next visit can show it before the network answers.
+const SKY_CACHE_KEY = 'home-sky';
+const SKY_CACHE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+// Sky to show until live weather arrives: the cached place and conditions if
+// recent, else a clear sky. Day / night follows the visitor's own clock.
+export function fallbackSky(): { place: Place | null; weather: Weather } {
+  const hour = new Date().getHours();
+  const weather: Weather = { temp: 0, code: 0, isDay: hour >= 7 && hour < 19, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  try {
+    const c = JSON.parse(localStorage.getItem(SKY_CACHE_KEY) || 'null');
+    if (c && Date.now() - c.at < SKY_CACHE_MAX_AGE_MS) return { place: c.place, weather: { ...weather, code: c.code } };
+  } catch { /* no cache */ }
+  return { place: null, weather };
+}
+
 export function useWeather(place: Place | null): Weather | null {
   const [weather, setWeather] = useState<Weather | null>(null);
   useEffect(() => {
@@ -43,6 +59,7 @@ export function useWeather(place: Place | null): Weather | null {
             isDay: d.current.is_day === 1,
             timeZone: d.timezone,
           });
+          try { localStorage.setItem(SKY_CACHE_KEY, JSON.stringify({ place, code: d.current.weather_code, at: Date.now() })); } catch { /* storage unavailable */ }
         })
         .catch(() => {});
     };

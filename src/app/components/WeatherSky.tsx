@@ -255,6 +255,8 @@ export function WeatherSky({ params }: { params: SkyParams }) {
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    // The canvas's CSS gradient now covers the page, so the pre-JS sky in index.html can go.
+    document.getElementById('sky-preload')?.remove();
     const gl = canvas?.getContext('webgl', { antialias: false, premultipliedAlpha: false });
     if (!canvas || !gl) return;
 
@@ -359,5 +361,7 @@ export function WeatherSky({ params }: { params: SkyParams }) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }} />;
+  // CSS gradient of the sky colours shows until the first WebGL frame, instead of the page's white.
+  const css = (c: Vec3) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
+  return <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', background: `linear-gradient(${css(params.skyTop)}, ${css(params.skyBot)})` }} />;
 }
