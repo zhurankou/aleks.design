@@ -28,16 +28,34 @@ const WEATHER_REFRESH_MS = 10 * 60 * 1000;
 const SKY_CACHE_KEY = 'home-sky';
 const SKY_CACHE_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
+// Last place seen, so the weather fetch can start without waiting for the IP lookup.
+const PLACE_CACHE_KEY = 'home-place';
+const PLACE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function cachedPlace(): Place | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(PLACE_CACHE_KEY) || 'null');
+    if (c && Date.now() - c.at < PLACE_CACHE_MAX_AGE_MS) return c.place;
+  } catch { /* no cache */ }
+  return null;
+}
+
+const samePlace = (a: Place | null, b: Place) =>
+  !!a && a.label === b.label && a.lat === b.lat && a.lon === b.lon && a.fahrenheit === b.fahrenheit;
+
 // Sky to show until live weather arrives: the cached place and conditions if
-// recent, else a clear sky. Day / night follows the visitor's own clock.
+// recent, else a clear sky. Day / night follows the sun at the last place seen
+// (sun above the horizon, as Open-Meteo's is_day), else the visitor's own clock.
 export function fallbackSky(): { place: Place | null; weather: Weather } {
   const hour = new Date().getHours();
   const weather: Weather = { temp: 0, code: 0, isDay: hour >= 7 && hour < 19, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  let place = cachedPlace();
   try {
     const c = JSON.parse(localStorage.getItem(SKY_CACHE_KEY) || 'null');
-    if (c && Date.now() - c.at < SKY_CACHE_MAX_AGE_MS) return { place: c.place, weather: { ...weather, code: c.code } };
+    if (c && Date.now() - c.at < SKY_CACHE_MAX_AGE_MS) { place = c.place; weather.code = c.code; }
   } catch { /* no cache */ }
-  return { place: null, weather };
+  if (place) weather.isDay = skyBodies(place.lat, place.lon).sunAlt > -0.0145; // −0.833°: sunrise / sunset
+  return { place, weather };
 }
 
 export function useWeather(place: Place | null): Weather | null {
@@ -81,11 +99,14 @@ function placeFrom(city: string, region: string, regionCode: string, country: st
 }
 
 // Visitor's approximate location from their IP. Tries ipwho.is, falls back to ipapi.co.
+// Starts from the last place seen; the lookup replaces it only if it differs.
 export function useVisitorPlace(): Place | null {
-  const [place, setPlace] = useState<Place | null>(null);
+  const [place, setPlace] = useState<Place | null>(cachedPlace);
   useEffect(() => {
     let cancelled = false;
-    const fromIpwho = () => fetch('https://ipwho.is/').then((r) => r.json()).then((d) => {
+    // index.html starts the ipwho.is request before the bundle loads.
+    const early = (window as { __ipwho?: Promise<any> }).__ipwho;
+    const fromIpwho = () => (early ?? fetch('https://ipwho.is/').then((r) => r.json())).then((d) => {
       if (!d?.success) throw new Error('ipwho failed');
       return placeFrom(d.city, d.region, d.region_code, d.country, d.country_code, d.latitude, d.longitude);
     });
@@ -95,7 +116,11 @@ export function useVisitorPlace(): Place | null {
     });
     fromIpwho()
       .catch(fromIpapi)
-      .then((p) => { if (!cancelled && p) setPlace(p); })
+      .then((p) => {
+        if (cancelled || !p) return;
+        setPlace((prev) => (samePlace(prev, p) ? prev : p));
+        try { localStorage.setItem(PLACE_CACHE_KEY, JSON.stringify({ place: p, at: Date.now() })); } catch { /* storage unavailable */ }
+      })
       .catch(() => {});
     return () => { cancelled = true; };
   }, []);
